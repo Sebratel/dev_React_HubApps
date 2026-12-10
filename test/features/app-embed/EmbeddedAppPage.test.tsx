@@ -1,8 +1,12 @@
 /// <reference types="vitest/globals" />
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { MemoryRouter, Routes, Route, Link } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { EmbeddedAppPage } from '@/features/app-embed/EmbeddedAppPage'
+import { AppTabsBar } from '@/features/app-embed/AppTabsBar'
+import { AppTabsPanel } from '@/features/app-embed/AppTabsPanel'
+import { useAppTabsStore } from '@/stores/app-tabs.store'
+import { MAX_OPEN_APP_TABS } from '@/constants/config'
 import type { UserModel, AppItemModel } from '@/types/models'
 
 const mockUser: UserModel = {
@@ -64,44 +68,69 @@ vi.mock('@/stores/auth.store', () => ({
 const resolveLaunchUrl = vi.hoisted(() => vi.fn())
 vi.mock('@/services/app.service', () => ({ resolveLaunchUrl }))
 
+/** Igual ao DashboardLayout: barra de abas, rotas e o painel das abas fora das rotas. */
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <AppTabsBar />
       <Routes>
-        <Route path="/" element={<p>lista de apps</p>} />
+        <Route
+          path="/"
+          element={
+            <div>
+              <p>lista de apps</p>
+              {state.apps.map((a) => (
+                <Link key={a.id} to={`/app/${a.id}`}>abrir {a.name}</Link>
+              ))}
+            </div>
+          }
+        />
         <Route path="/app/:id" element={<EmbeddedAppPage />} />
       </Routes>
+      <AppTabsPanel />
     </MemoryRouter>
   )
 }
 
-describe('EmbeddedAppPage', () => {
+const tabsBar = () => screen.queryByRole('navigation', { name: 'Aplicativos abertos' })
+const tabLinks = () => Array.from(tabsBar()?.querySelectorAll('a') ?? []).map((a) => a.textContent)
+const isVisible = (el: HTMLElement) => !el.closest('.hidden')
+/** O iframe do app (o link da aba tem o mesmo title, por isso não dá para usar *ByTitle). */
+const frame = (name: string) => document.querySelector<HTMLIFrameElement>(`iframe[title="${name}"]`)
+const findFrame = async (name: string) => {
+  await waitFor(() => expect(frame(name)).not.toBeNull())
+  return frame(name) as HTMLIFrameElement
+}
+
+describe('EmbeddedAppPage + abas', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
+    useAppTabsStore.setState({ ownerId: null, tabs: [], closingId: null })
     state.apps = [makeApp()]
     state.isLoading = false
-    resolveLaunchUrl.mockResolvedValue('https://data-hub.sebratel.net.br?sso_token=tok-1')
+    resolveLaunchUrl.mockImplementation(async (app: AppItemModel) => `${app.url}?sso_token=tok-${app.id}`)
   })
 
-  it('renders the app in an iframe with the SSO token', async () => {
+  it('renders the app in an iframe with the SSO token, inside a tab', async () => {
     renderAt('/app/datahub')
 
-    const frame = await screen.findByTitle('Data Hub')
+    const frame = await findFrame('Data Hub')
     expect(frame.tagName).toBe('IFRAME')
-    expect(frame.getAttribute('src')).toBe('https://data-hub.sebratel.net.br?sso_token=tok-1')
+    expect(frame.getAttribute('src')).toBe('https://data-hub.sebratel.net.br?sso_token=tok-datahub')
     expect(resolveLaunchUrl).toHaveBeenCalledTimes(1)
-    expect(resolveLaunchUrl.mock.calls[0][0].id).toBe('datahub')
+    expect(tabLinks()).toEqual(['Data Hub'])
   })
 
   it('asks for a new token when the user reloads', async () => {
     renderAt('/app/datahub')
-    await screen.findByTitle('Data Hub')
+    await findFrame('Data Hub')
     resolveLaunchUrl.mockResolvedValueOnce('https://data-hub.sebratel.net.br?sso_token=tok-2')
 
     fireEvent.click(screen.getByRole('button', { name: 'Recarregar aplicativo' }))
 
     await waitFor(() =>
-      expect(screen.getByTitle('Data Hub').getAttribute('src')).toBe('https://data-hub.sebratel.net.br?sso_token=tok-2')
+      expect(frame('Data Hub')!.getAttribute('src')).toBe('https://data-hub.sebratel.net.br?sso_token=tok-2')
     )
     expect(resolveLaunchUrl).toHaveBeenCalledTimes(2)
   })
@@ -111,7 +140,7 @@ describe('EmbeddedAppPage', () => {
     renderAt('/app/datahub')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Você não tem permissão')
-    expect(screen.queryByTitle('Data Hub')).toBeNull()
+    expect(frame('Data Hub')).toBeNull()
   })
 
   it('says the app was not found when the user has no access to it', () => {
@@ -120,23 +149,87 @@ describe('EmbeddedAppPage', () => {
 
     expect(screen.getByText('Aplicativo não encontrado ou sem acesso.')).toBeTruthy()
     expect(resolveLaunchUrl).not.toHaveBeenCalled()
+    expect(tabsBar()).toBeNull()
   })
 
-  it('does not frame apps that are not marked to embed', () => {
+  it('does not frame (nor tab) apps that are not marked to embed', () => {
     state.apps = [makeApp({ embed: false })]
     renderAt('/app/datahub')
 
     expect(screen.getByText('Este aplicativo abre em uma aba separada.')).toBeTruthy()
-    expect(screen.queryByTitle('Data Hub')).toBeNull()
+    expect(frame('Data Hub')).toBeNull()
     expect(resolveLaunchUrl).not.toHaveBeenCalled()
+    expect(tabsBar()).toBeNull()
   })
 
-  it('goes back to the app list', async () => {
+  it('going back keeps the tab alive (hidden) and opening another adds a 2nd tab', async () => {
+    state.apps = [makeApp(), makeApp({ id: 'splitters', name: 'Splitters', url: 'https://splitters.sebratel.net.br' })]
     renderAt('/app/datahub')
-    await screen.findByTitle('Data Hub')
+    const first = await findFrame('Data Hub')
 
     fireEvent.click(screen.getByRole('button', { name: 'Voltar para os aplicativos' }))
-
     expect(screen.getByText('lista de apps')).toBeTruthy()
+    expect(frame('Data Hub')!).toBe(first)
+    expect(isVisible(first)).toBe(false)
+
+    fireEvent.click(screen.getByText('abrir Splitters'))
+    const second = await findFrame('Splitters')
+    expect(tabLinks()).toEqual(['Data Hub', 'Splitters'])
+    expect(isVisible(second)).toBe(true)
+    expect(isVisible(first)).toBe(false)
+
+    // Voltar para a 1ª aba: mesmo iframe, sem token novo.
+    fireEvent.click(screen.getByRole('link', { name: 'Data Hub' }))
+    expect(isVisible(frame('Data Hub')!)).toBe(true)
+    expect(frame('Data Hub')!).toBe(first)
+    expect(resolveLaunchUrl).toHaveBeenCalledTimes(2)
+  })
+
+  it('closing the active tab goes to the neighbor and does not reopen it', async () => {
+    state.apps = [makeApp(), makeApp({ id: 'splitters', name: 'Splitters', url: 'https://splitters.sebratel.net.br' })]
+    renderAt('/app/datahub')
+    await findFrame('Data Hub')
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar para os aplicativos' }))
+    fireEvent.click(screen.getByText('abrir Splitters'))
+    await findFrame('Splitters')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar Splitters' }))
+
+    await waitFor(() => expect(tabLinks()).toEqual(['Data Hub']))
+    expect(frame('Splitters')).toBeNull()
+    expect(isVisible(frame('Data Hub')!)).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar Data Hub' }))
+    await waitFor(() => expect(screen.getByText('lista de apps')).toBeTruthy())
+    expect(tabsBar()).toBeNull()
+    expect(frame('Data Hub')).toBeNull()
+  })
+
+  it('restored tabs only ask for a token when shown', async () => {
+    state.apps = [makeApp(), makeApp({ id: 'splitters', name: 'Splitters', url: 'https://splitters.sebratel.net.br' })]
+    act(() => useAppTabsStore.setState({ ownerId: 'uid-1', tabs: ['datahub', 'splitters'] }))
+    renderAt('/app/datahub')
+
+    await findFrame('Data Hub')
+    expect(tabLinks()).toEqual(['Data Hub', 'Splitters'])
+    expect(frame('Splitters')).toBeNull()
+    expect(resolveLaunchUrl).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores tabs saved by another account in the same browser', () => {
+    act(() => useAppTabsStore.setState({ ownerId: 'outra-conta', tabs: ['datahub'] }))
+    renderAt('/')
+
+    expect(tabsBar()).toBeNull()
+  })
+
+  it('refuses a new tab over the limit', () => {
+    const many = Array.from({ length: MAX_OPEN_APP_TABS }, (_, i) => `app-${i}`)
+    state.apps = [...many.map((id) => makeApp({ id, name: id })), makeApp({ id: 'extra', name: 'Extra' })]
+    act(() => useAppTabsStore.setState({ ownerId: 'uid-1', tabs: many }))
+    renderAt('/app/extra')
+
+    expect(screen.getByText(`Você já tem ${MAX_OPEN_APP_TABS} aplicativos abertos.`)).toBeTruthy()
+    expect(useAppTabsStore.getState().tabs).toEqual(many)
   })
 })

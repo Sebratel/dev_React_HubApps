@@ -43,3 +43,7 @@ const SPLITTERS_DEV_ORIGINS = [
 export const SPLITTERS_ORIGINS: readonly string[] = import.meta.env.PROD
   ? SPLITTERS_PROD_ORIGINS
   : [...SPLITTERS_PROD_ORIGINS, ...SPLITTERS_DEV_ORIGINS]
+
+// Apps embutidos abertos em abas dentro do Hub. Cada aba é um iframe vivo: acima disto,
+// a pessoa fecha uma antes de abrir outra.
+export const MAX_OPEN_APP_TABS = 8

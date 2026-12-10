@@ -21,6 +21,8 @@ import { OnboardingChecklist } from '@/features/onboarding/OnboardingChecklist'
 import { SendKudoDialog } from '@/features/kudos/SendKudoDialog'
 import { cn } from '@/lib/utils'
 import type { AppItemModel } from '@/types/models'
+import { selectTabsOf, useAppTabsStore } from '@/stores/app-tabs.store'
+import { appTabPath } from '@/features/app-embed/useAppTabs'
 
 type Tab = 'todos' | 'favoritos' | 'recentes'
 
@@ -144,11 +146,14 @@ export function DashboardPage() {
   async function handleOpenApp(app: AppItemModel) {
     if (!user || ssoLoadingId) return
 
-    // App embutido: abre dentro do Hub; a página /app/:id pede o token SSO e monta o iframe.
+    // App embutido: abre numa aba do Hub (a aba pede o token SSO e monta o iframe).
+    // Já aberto: só troca para a aba, sem contar outra abertura.
     if (app.embed) {
-      markRecent(app.id)
-      logAppOpen(user, app).catch((e) => console.error('[audit]', e))
-      navigate(`/app/${app.id}`)
+      if (!selectTabsOf(user.id)(useAppTabsStore.getState()).includes(app.id)) {
+        markRecent(app.id)
+        logAppOpen(user, app).catch((e) => console.error('[audit]', e))
+      }
+      navigate(appTabPath(app.id))
       return
     }
 

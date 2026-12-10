@@ -7,6 +7,7 @@ import { provisionUserOnFirstLogin } from '@/services/user.service'
 import { logLogin } from '@/services/audit-log.service'
 import { ApiError } from '@/types/api'
 import { API_URL } from '@/lib/api'
+import { useAppTabsStore } from '@/stores/app-tabs.store'
 
 // ─── Helpers de sessão gateway ────────────────────────────────────────────────
 // Cria/destrói o cookie hub_session em .sebratel.com.br.
@@ -76,6 +77,7 @@ export function useAuthSession(): void {
       if (!firebaseUser) {
         clearUser()
         useAppsStore.getState().clearUserData()
+        useAppTabsStore.getState().clearUserData()
         sessionStorage.removeItem('sebratel:session_logged')
         void destroyGatewaySession()
         return
@@ -128,6 +130,7 @@ export function useAuthSession(): void {
         }
 
         useAppsStore.getState().clearUserData()
+        useAppTabsStore.getState().clearUserData()
         sessionStorage.removeItem('sebratel:session_logged')
         failAuth(message)
       }
