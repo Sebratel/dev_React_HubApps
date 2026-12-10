@@ -20,6 +20,8 @@ import { getCelebrations } from '@/services/kudos.service'
 import type { CelebrationItem } from '@/services/kudos.service'
 import { SendKudoDialog } from '@/features/kudos/SendKudoDialog'
 import { isBirthdayToday } from '@/utils/isBirthdayToday'
+import { AppTabsBar } from '@/features/app-embed/AppTabsBar'
+import { AppTabsPanel } from '@/features/app-embed/AppTabsPanel'
 
 // ─── Toast de aniversário de colegas ─────────────────────────────────────────
 const BIRTHDAY_TOAST_KEY = 'hub_birthday_toast_dismissed'
@@ -394,6 +396,9 @@ export function DashboardLayout() {
           )}
         </header>
 
+        {/* Abas dos apps embutidos abertos (some sem nenhuma) */}
+        <AppTabsBar />
+
         {/* App embutido (/app/:id) ocupa a área inteira, sem padding nem rolagem própria */}
         <main
           className={cn(
@@ -402,6 +407,8 @@ export function DashboardLayout() {
           )}
         >
           <Outlet />
+          {/* Fora das rotas: as abas continuam montadas quando a pessoa volta à lista */}
+          <AppTabsPanel />
         </main>
       </div>
 
