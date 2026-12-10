@@ -37,6 +37,9 @@ vi.mock('@/services/announcement.service', () => ({ getAnnouncements: vi.fn().mo
 vi.mock('@/services/access-request.service', () => ({ getUserAccessRequests: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/services/kudos.service', () => ({ getCelebrations: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/features/kudos/SendKudoDialog', () => ({ SendKudoDialog: () => null }))
+// As abas de apps têm teste próprio (test/features/app-embed); aqui só o menu.
+vi.mock('@/features/app-embed/AppTabsBar', () => ({ AppTabsBar: () => null }))
+vi.mock('@/features/app-embed/AppTabsPanel', () => ({ AppTabsPanel: () => null }))
 // UserAvatar usa resolveAssetUrl; o lib/api real inicializaria o Firebase.
 vi.mock('@/lib/api', () => ({ resolveAssetUrl: (u: string | null) => u }))
 
