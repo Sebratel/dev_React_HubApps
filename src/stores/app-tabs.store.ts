@@ -15,6 +15,11 @@ interface AppTabsState {
    * reabri-la (a navegação do router chega depois da mudança na lista). Não persiste.
    */
   closingId: string | null
+  /**
+   * Tela de dentro do app pedida por link direto (/app/:id?destino=/gmud/123), por app. Não persiste:
+   * depois de um F5 a própria URL traz o destino de novo. Só o caminho já validado entra aqui.
+   */
+  destinos: Record<string, string>
 }
 
 interface AppTabsActions {
@@ -24,6 +29,7 @@ interface AppTabsActions {
   closeTab: (appId: string, wasActive: boolean) => string | null
   closeAll: (activeId: string | null) => void
   clearClosing: () => void
+  setDestino: (appId: string, destino: string) => void
   clearUserData: () => void
 }
 
@@ -38,6 +44,7 @@ export const useAppTabsStore = create<AppTabsState & AppTabsActions>()(
       ownerId: null,
       tabs: [],
       closingId: null,
+      destinos: {},
 
       openTab: (ownerId, appId) => {
         const { ownerId: current, tabs, closingId } = get()
@@ -50,17 +57,23 @@ export const useAppTabsStore = create<AppTabsState & AppTabsActions>()(
 
       closeTab: (appId, wasActive) => {
         const { tabs, neighbor } = removeTab(get().tabs, appId)
-        set({ tabs, closingId: wasActive ? appId : get().closingId })
+        const destinos = { ...get().destinos }
+        delete destinos[appId]
+        set({ tabs, destinos, closingId: wasActive ? appId : get().closingId })
         return neighbor
       },
 
-      closeAll: (activeId) => set({ tabs: [], closingId: activeId }),
+      closeAll: (activeId) => set({ tabs: [], destinos: {}, closingId: activeId }),
 
       clearClosing: () => {
         if (get().closingId !== null) set({ closingId: null })
       },
 
-      clearUserData: () => set({ ownerId: null, tabs: [], closingId: null }),
+      setDestino: (appId, destino) => {
+        if (get().destinos[appId] !== destino) set({ destinos: { ...get().destinos, [appId]: destino } })
+      },
+
+      clearUserData: () => set({ ownerId: null, tabs: [], destinos: {}, closingId: null }),
     }),
     {
       name: 'hub:app-tabs',
