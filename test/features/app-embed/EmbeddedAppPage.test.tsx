@@ -106,7 +106,7 @@ describe('EmbeddedAppPage + abas', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     sessionStorage.clear()
-    useAppTabsStore.setState({ ownerId: null, tabs: [], closingId: null })
+    useAppTabsStore.setState({ ownerId: null, tabs: [], destinos: {}, closingId: null })
     state.apps = [makeApp()]
     state.isLoading = false
     resolveLaunchUrl.mockImplementation(async (app: AppItemModel) => `${app.url}?sso_token=tok-${app.id}`)
@@ -120,6 +120,38 @@ describe('EmbeddedAppPage + abas', () => {
     expect(frame.getAttribute('src')).toBe('https://data-hub.sebratel.net.br?sso_token=tok-datahub')
     expect(resolveLaunchUrl).toHaveBeenCalledTimes(1)
     expect(tabLinks()).toEqual(['Data Hub'])
+  })
+
+  it('opens the app already on the screen asked by ?destino (e-mail link)', async () => {
+    renderAt('/app/datahub?destino=/gmud/1935099')
+
+    await findFrame('Data Hub')
+    expect(resolveLaunchUrl).toHaveBeenCalledTimes(1)
+    expect(resolveLaunchUrl).toHaveBeenCalledWith(expect.objectContaining({ id: 'datahub' }), mockUser, '/gmud/1935099')
+  })
+
+  it('ignores a destino that is not a path of the app itself', async () => {
+    renderAt('/app/datahub?destino=//evil.example.com/x')
+
+    await findFrame('Data Hub')
+    expect(resolveLaunchUrl).toHaveBeenCalledWith(expect.objectContaining({ id: 'datahub' }), mockUser, null)
+  })
+
+  it('opens without destino when the link has none', async () => {
+    renderAt('/app/datahub')
+
+    await findFrame('Data Hub')
+    expect(resolveLaunchUrl).toHaveBeenCalledWith(expect.objectContaining({ id: 'datahub' }), mockUser, null)
+  })
+
+  it('forgets the destino when the tab is closed', async () => {
+    renderAt('/app/datahub?destino=/gmud/7')
+    await findFrame('Data Hub')
+    expect(useAppTabsStore.getState().destinos).toEqual({ datahub: '/gmud/7' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar Data Hub' }))
+
+    await waitFor(() => expect(useAppTabsStore.getState().destinos).toEqual({}))
   })
 
   it('asks for a new token when the user reloads', async () => {

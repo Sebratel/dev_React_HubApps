@@ -1,5 +1,6 @@
 import { api } from '@/lib/api'
 import type { AppItemModel } from '@/types/models'
+import { withDestino } from '@/utils/appDestino'
 
 interface AppRow {
   id: string
@@ -80,14 +81,17 @@ export async function requestAppLaunchToken(
  */
 export async function resolveLaunchUrl(
   app: AppItemModel,
-  user: { id: string; name: string; email: string }
+  user: { id: string; name: string; email: string },
+  destino?: string | null
 ): Promise<string> {
-  if (app.passToken) {
-    const { token } = await requestAppLaunchToken(app.id)
-    const sep = app.url && app.url.includes('?') ? '&' : '?'
-    return `${app.url}${sep}sso_token=${encodeURIComponent(token)}`
+  // Link direto para uma tela do app (ex.: /gmud/123); sem destino (ou inseguro), abre a raiz.
+  const alvo = destino && app.url ? { ...app, url: withDestino(app.url, destino) } : app
+  if (alvo.passToken) {
+    const { token } = await requestAppLaunchToken(alvo.id)
+    const sep = alvo.url && alvo.url.includes('?') ? '&' : '?'
+    return `${alvo.url}${sep}sso_token=${encodeURIComponent(token)}`
   }
-  return buildAppUrl(app, user.id, user.name, user.email)
+  return buildAppUrl(alvo, user.id, user.name, user.email)
 }
 
 export function buildAppUrl(
