@@ -1,0 +1,64 @@
+name: CI
+
+# Portão de validação do frontend — não faz deploy. O deploy continua manual (Portainer).
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+
+# Menor privilégio: nada aqui escreve no repositório.
+permissions:
+  contents: read
+
+# Um push novo cancela o run anterior da mesma branch/PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Frontend — lint, tipos, testes, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20' # o mesmo da imagem de deploy (node:20-alpine do Dockerfile)
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: ESLint
+        run: npm run lint
+
+      # Separado do build para a falha dizer logo se foi tipo ou bundle.
+      - name: Tipos (tsc -b)
+        run: npx tsc -b
+
+      - name: Testes
+        run: npm test
+
+      - name: Bundle de produção
+        run: npx vite build
+
+  # É ESTE o nome a marcar como required status check na branch, se a equipe quiser travar o merge.
+  ci-ok:
+    name: ci-ok
+    runs-on: ubuntu-latest
+    needs: [web]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Resultado agregado
+        run: |
+          echo "web=${{ needs.web.result }}"
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "::error::Pelo menos um job não passou."
+            exit 1
+          fi
+          echo "Tudo verde."
