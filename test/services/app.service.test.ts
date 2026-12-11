@@ -4,7 +4,10 @@ import { describe, it, expect, vi } from 'vitest'
 // Prevent Firebase initialization — tests only cover pure functions
 vi.mock('@/firebase', () => ({ db: {}, auth: {}, rtdb: {}, functions: {} }))
 
-import { searchApps, buildAppUrl } from '@/services/app.service'
+const apiPost = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api', () => ({ api: { post: apiPost, get: vi.fn() } }))
+
+import { searchApps, buildAppUrl, resolveLaunchUrl } from '@/services/app.service'
 import type { AppItemModel } from '@/types/models'
 
 function makeApp(overrides: Partial<AppItemModel> = {}): AppItemModel {
@@ -84,5 +87,27 @@ describe('buildAppUrl', () => {
     const app = makeApp({ url: 'https://app.example.com?foo=bar', passUser: true })
     const url = buildAppUrl(app, 'uid-1', 'Jane', 'jane@example.com')
     expect(url.startsWith('https://app.example.com?foo=bar&')).toBe(true)
+  })
+})
+
+describe('resolveLaunchUrl com destino', () => {
+  const user = { id: 'u1', name: 'Fulano', email: 'f@sebratel.com.br' }
+
+  it('com SSO, abre o app já na tela pedida e anexa o token', async () => {
+    apiPost.mockResolvedValue({ token: 'tok', expiresAt: '' })
+    const url = await resolveLaunchUrl(makeApp({ passToken: true, url: 'https://splitters.exemplo.com' }), user, '/gmud/1935099')
+    expect(url).toBe('https://splitters.exemplo.com/gmud/1935099?sso_token=tok')
+  })
+
+  it('sem destino (ou destino inseguro), abre a raiz como antes', async () => {
+    apiPost.mockResolvedValue({ token: 'tok', expiresAt: '' })
+    const app = makeApp({ passToken: true, url: 'https://splitters.exemplo.com' })
+    expect(await resolveLaunchUrl(app, user)).toBe('https://splitters.exemplo.com?sso_token=tok')
+    expect(await resolveLaunchUrl(app, user, '//evil.example.com')).toBe('https://splitters.exemplo.com?sso_token=tok')
+  })
+
+  it('sem SSO, o destino também vale', async () => {
+    const url = await resolveLaunchUrl(makeApp({ passToken: false, url: 'https://x.exemplo.com' }), user, '/gmud/5')
+    expect(url).toBe('https://x.exemplo.com/gmud/5')
   })
 })

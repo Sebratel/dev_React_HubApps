@@ -85,7 +85,9 @@ export function LoginPage() {
   const location     = useLocation()
   const authError    = useAuthStore((s) => s.error)
   const setAuthError = useAuthStore((s) => s.setError)
-  const from = (location.state as { from?: Location })?.from?.pathname ?? '/'
+  // Volta para onde a pessoa estava, com a consulta (ex.: /app/x?destino=/gmud/1 do link de e-mail).
+  const fromLoc = (location.state as { from?: Location })?.from
+  const from = fromLoc ? `${fromLoc.pathname}${fromLoc.search ?? ''}` : '/'
 
   const [email,     setEmail]     = useState('')
   const [password,  setPassword]  = useState('')

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Loader2, Maximize2, RotateCw } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth.store'
+import { useAppTabsStore } from '@/stores/app-tabs.store'
 import { resolveLaunchUrl } from '@/services/app.service'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,7 @@ import type { AppItemModel } from '@/types/models'
 export function EmbeddedAppFrame({ app, active }: { app: AppItemModel; active: boolean }) {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
+  const destino = useAppTabsStore((s) => s.destinos[app.id] ?? null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [visited, setVisited] = useState(active)
   const [src, setSrc] = useState<string | null>(null)
@@ -38,15 +40,16 @@ export function EmbeddedAppFrame({ app, active }: { app: AppItemModel; active: b
     setSrc(null)
     setError(null)
     setFrameLoaded(false)
-    resolveLaunchUrl(app, user)
+    resolveLaunchUrl(app, user, destino)
       .then((url) => { if (!cancelled) setSrc(url) })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Erro ao obter acesso ao aplicativo')
       })
     return () => { cancelled = true }
-    // Só renova o token quando muda o app ou a pessoa pede recarga — refetch da lista não recarrega o iframe.
+    // Só renova o token quando muda o app, o destino (link novo para outra tela) ou a pessoa pede
+    // recarga — refetch da lista não recarrega o iframe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appId, visited, reloadKey])
+  }, [appId, visited, reloadKey, destino])
 
   function goFullscreen() {
     containerRef.current?.requestFullscreen?.().catch(() => { /* navegador recusou */ })
